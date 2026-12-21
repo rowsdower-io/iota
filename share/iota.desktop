@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Iota
+Comment=Practice QWERTY touch typing with Berean Standard Bible verses
+Comment[da]=Øv QWERTY-blindskrift med vers fra Berean Standard Bible
+Comment[ar]=تدرب على الطباعة باللمس على لوحة مفاتيح QWERTY بآيات من الكتاب المقدس
+Exec=iota
+Icon=iota
+Terminal=false
+Categories=Education;Utility;
+StartupWMClass=iota
