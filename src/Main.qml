@@ -605,17 +605,37 @@ ApplicationWindow {
 
                         ToolButton {
                             id: removeUserBtn
+                            objectName: "removeUserButton_" + userRow.index
                             visible: backend.users.length > 1
-                            text: userDialog.deleteConfirmIndex === userRow.index ? qsTr("Remove?") : "×"
+                            readonly property bool confirming: userDialog.deleteConfirmIndex === userRow.index
+                            text: confirming ? qsTr("Remove?") : "×"
+                            leftPadding: confirming ? 10 : 6
+                            rightPadding: confirming ? 10 : 6
                             Material.roundedScale: theme.radius
                             focusPolicy: Qt.NoFocus
+                            background: Rectangle {
+                                radius: Math.min(4, theme.radius)
+                                color: removeUserBtn.confirming
+                                       ? (userRow.modelData.active ? theme.background : (theme.colors.red || "#f7768e"))
+                                       : "transparent"
+                                border.width: removeUserBtn.confirming ? 1 : 0
+                                border.color: removeUserBtn.confirming
+                                              ? (theme.colors.red || theme.foreground)
+                                              : "transparent"
+                            }
                             contentItem: Label {
                                 text: removeUserBtn.text
-                                font.pixelSize: userDialog.deleteConfirmIndex === userRow.index ? 11 : 15
-                                font.bold: userDialog.deleteConfirmIndex === userRow.index
-                                color: userDialog.deleteConfirmIndex === userRow.index
-                                       ? (theme.colors.red || theme.foreground)
-                                       : (userRow.modelData.active ? theme.accentForeground : (theme.colors.muted || theme.foreground))
+                                font.pixelSize: removeUserBtn.confirming ? 12 : 15
+                                font.bold: removeUserBtn.confirming
+                                color: {
+                                    if (removeUserBtn.confirming) {
+                                        if (userRow.modelData.active)
+                                            return theme.colors.red || theme.foreground
+                                        const r = theme.colors.red || Qt.color("#f7768e")
+                                        return (0.299 * r.r + 0.587 * r.g + 0.114 * r.b) > 0.55 ? "#111111" : "#ffffff"
+                                    }
+                                    return userRow.modelData.active ? theme.accentForeground : (theme.colors.muted || theme.foreground)
+                                }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }

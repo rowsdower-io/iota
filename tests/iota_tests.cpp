@@ -632,11 +632,21 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!bookDialog->property("visible").toBool());
 
-        // Ctrl+U opens the passwordless user switcher; adding a user switches immediately.
+        // Ctrl+U opens the passwordless user switcher; confirming delete on an
+        // active user row uses a high-contrast background pill (never red-on-red).
+        QVERIFY(backend.addUser("Emma", 10));
         auto *userDialog = window->findChild<QObject *>("userDialog");
         QVERIFY(userDialog);
         QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
         QTRY_VERIFY(userDialog->property("opened").toBool());
+        userDialog->setProperty("deleteConfirmIndex", 1);
+        auto *removeBtn = item(window->contentItem(), "removeUserButton_1");
+        if (!removeBtn)
+            removeBtn = userDialog->findChild<QQuickItem *>("removeUserButton_1");
+        QVERIFY(removeBtn);
+        QCOMPARE(removeBtn->property("text").toString(), QString("Remove?"));
+        QCOMPARE(removeBtn->property("background").value<QQuickItem *>()->property("color").value<QColor>(),
+                 theme.background());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!userDialog->property("visible").toBool());
 
