@@ -32,6 +32,7 @@ public:
 
     ProfileStore();
 
+    void setDefaultPosition(int position);
     bool load(const QString &path, const QString &legacyProgressPath = {});
     bool save(const QString &path) const;
 
@@ -62,4 +63,5 @@ private:
 
     QVector<UserProfile> m_users;
     int m_activeIndex = 0;
+    int m_defaultPosition = 0;
 };

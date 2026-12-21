@@ -210,6 +210,17 @@ private slots:
         QVERIFY(bible.verses().size() > 31000);
         QCOMPARE(bible.verses().first().reference, QString("Genesis 1:1"));
         QCOMPARE(bible.verses().first().text, QString("In the beginning God created the heavens and the earth."));
+        // Default starting passage is John 1:1 for both initial and new users.
+        const int johnIdx = bible.defaultScripturePosition();
+        QCOMPARE(bible.verses()[johnIdx].reference, QString("John 1:1"));
+        QCOMPARE(bible.verses()[johnIdx].text,
+                 QString("In the beginning was the Word, and the Word was with God, and the Word was God."));
+
+        QTemporaryDir dir;
+        Backend fresh({}, dir.filePath("profiles.json"));
+        QCOMPARE(fresh.verseReference(), QString("John 1:1"));
+        QVERIFY(fresh.addUser("Luke", 10));
+        QCOMPARE(fresh.verseReference(), QString("John 1:1"));
         // Every mode has verses ready to type.
         for (int mode = 0; mode <= Bible::PsalmsAndProverbs; ++mode)
             QVERIFY(!bible.modeIndices(mode).isEmpty());

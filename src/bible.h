@@ -40,6 +40,7 @@ public:
     const QVector<int> &modeIndices(int mode) const;
 
     int verseIndexForPassage(int bookIndex, int chapter) const;
+    int defaultScripturePosition() const;
 
 private:
     void buildModes();

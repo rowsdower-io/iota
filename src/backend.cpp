@@ -34,6 +34,7 @@ Backend::Backend(const QString &biblePath, const QString &statePath, QObject *pa
         m_booksModel.push_back(entry);
     }
 
+    m_profiles.setDefaultPosition(m_bible.defaultScripturePosition());
     const QString legacyPath = statePath.isEmpty() ? defaultStateDirectory() + "/progress.json" : QString();
     m_profiles.load(m_statePath, legacyPath);
     applyActiveProfile();
@@ -247,7 +248,7 @@ void Backend::setPracticeMode(int mode) {
     if (clamped == m_practiceMode)
         return;
     m_practiceMode = clamped;
-    m_modePosition = 0;
+    m_modePosition = clamped == Bible::Scripture ? m_bible.defaultScripturePosition() : 0;
     syncActiveProfilePosition();
     resetTypingState();
     saveProfiles();

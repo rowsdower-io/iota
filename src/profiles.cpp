@@ -39,12 +39,19 @@ ProfileStore::ProfileStore() {
     ensureDefaultUser();
 }
 
+void ProfileStore::setDefaultPosition(int position) {
+    m_defaultPosition = std::max(0, position);
+    if (m_users.size() == 1 && m_users[0].versesCompleted == 0 && m_users[0].history.isEmpty())
+        m_users[0].modePosition = m_defaultPosition;
+}
+
 void ProfileStore::ensureDefaultUser() {
     if (!m_users.isEmpty())
         return;
     UserProfile user;
     user.id = QStringLiteral("default");
     user.name = QStringLiteral("Default");
+    user.modePosition = m_defaultPosition;
     m_users.push_back(user);
     m_activeIndex = 0;
 }
@@ -201,6 +208,7 @@ int ProfileStore::addUser(const QString &name, int dailyGoal) {
     UserProfile user;
     user.id = makeUniqueId(cleaned);
     user.name = cleaned;
+    user.modePosition = m_defaultPosition;
     user.dailyGoal = qBound(1, dailyGoal, 200);
     m_users.push_back(std::move(user));
     m_activeIndex = m_users.size() - 1;

@@ -171,3 +171,13 @@ int Bible::verseIndexForPassage(int bookIndex, int chapter) const {
     }
     return book.firstVerseIndex;
 }
+
+int Bible::defaultScripturePosition() const {
+    for (int i = 0; i < m_books.size(); ++i) {
+        if (m_books[i].name == QLatin1String("John")) {
+            const int idx = verseIndexForPassage(i, 1);
+            return idx >= 0 ? idx : 0;
+        }
+    }
+    return 0;
+}
