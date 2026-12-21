@@ -8,7 +8,9 @@ Practice QWERTY touch typing with verses from the public-domain [Berean Standard
 
 - Bundles all 66 books (31,086 non-empty verses) of the Berean Standard Bible with normalized QWERTY punctuation for instant offline practice.
 - Animates finger placement at the bottom: color-coded finger zones, home-row resting indicators (`A S D F` / `J K L ;`), animated reach trails from home row to the next key, opposite-hand Shift hints, key press/error feedback, and a two-hand diagram lifting the active finger(s).
-- Tracks live WPM, accuracy, completed verse count, and saves your reading position atomically.
+- Supports multiple passwordless user profiles (for families and classrooms), each with their own place in scripture, practice mode, daily verse goal, and progress history.
+- Includes a Progress Dashboard (`Ctrl+G`) graphing WPM over time, accuracy over time, daily verses typed (last 14 days with a goal line), day streaks, and recent completed verses.
+- Tracks live WPM, accuracy, completed verse count, and saves progress atomically (`QSaveFile`).
 - Includes six practice modes (Scripture, Short Verses, Home Row Focus, Smooth Flow, Punctuation & Capitals, Psalms & Proverbs) plus a Book & Chapter picker.
 - Follows the Omarchy desktop theme (light and dark), Hyprland corner rounding, and language live.
 
@@ -20,6 +22,8 @@ Practice QWERTY touch typing with verses from the public-domain [Berean Standard
 | `Backspace` | Step back one character |
 | `Enter` | Advance to the next verse after completing one |
 | `Tab` | Restart the current verse |
+| `Ctrl+U` | Switch or add user (passwordless) |
+| `Ctrl+G` | Show progress and graphs |
 | `Ctrl+N` / `Ctrl+Right` | Next verse |
 | `Ctrl+P` / `Ctrl+Left` | Previous verse |
 | `Ctrl+R` | Random verse |

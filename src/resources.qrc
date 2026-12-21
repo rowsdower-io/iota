@@ -2,6 +2,8 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="KeyboardGuide.qml">KeyboardGuide.qml</file>
+        <file alias="ProgressChart.qml">ProgressChart.qml</file>
+        <file alias="ProgressView.qml">ProgressView.qml</file>
         <file alias="bsb.txt">../share/bsb.txt</file>
         <file alias="iota.svg">../share/iota.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>

@@ -15,6 +15,7 @@
 
 #include "backend.h"
 #include "bible.h"
+#include "profiles.h"
 #include "qwerty.h"
 #include "theme.h"
 #include "translator.h"
@@ -294,6 +295,86 @@ private slots:
         QVERIFY(!missing.errorMessage().isEmpty());
     }
 
+    void profileStoreTracksUsersAndAnalytics() {
+        QTemporaryDir dir;
+        ProfileStore store;
+        QCOMPARE(store.users().size(), 1);
+        QCOMPARE(store.activeUser().name, QString("Default"));
+        QVERIFY(!store.deleteUser(0));
+
+        QCOMPARE(store.addUser("Emma", 15), 1);
+        QCOMPARE(store.activeIndex(), 1);
+        QCOMPARE(store.activeUser().dailyGoal, 15);
+
+        ProfileStore::SessionRecord r1{"2026-12-19", "2026-12-19T10:00:00", "Genesis 1:1", 30, 91, 2, 55};
+        ProfileStore::SessionRecord r2{"2026-12-20", "2026-12-20T09:00:00", "Genesis 1:2", 40, 95, 1, 60};
+        ProfileStore::SessionRecord r3{"2026-12-20", "2026-12-20T09:05:00", "Genesis 1:3", 50, 99, 0, 50};
+        store.recordSession(1, r1);
+        store.recordSession(1, r2);
+        store.recordSession(1, r3);
+
+        const QDate today(2026, 12, 20);
+        QCOMPARE(store.todayVerses(1, today), 2);
+        QCOMPARE(store.streakDays(1, today), 2);
+        QCOMPARE(store.averageWpm(1), 40);
+        QCOMPARE(store.averageAccuracy(1), 95);
+        QCOMPARE(store.wpmSeries(1).size(), 3);
+        QCOMPARE(store.accuracySeries(1).size(), 3);
+        QCOMPARE(store.dailySeries(1, 14, today).size(), 14);
+        QCOMPARE(store.recentSessions(1).first().toMap().value("reference").toString(), QString("Genesis 1:3"));
+
+        const QString path = dir.filePath("profiles.json");
+        QVERIFY(store.save(path));
+
+        ProfileStore loaded;
+        QVERIFY(loaded.load(path));
+        QCOMPARE(loaded.users().size(), 2);
+        QCOMPARE(loaded.activeUser().name, QString("Emma"));
+        QCOMPARE(loaded.activeUser().history.size(), 3);
+        QCOMPARE(loaded.todayVerses(1, today), 2);
+
+        // Deleting Emma switches cleanly back to Default.
+        QVERIFY(loaded.deleteUser(1));
+        QCOMPARE(loaded.users().size(), 1);
+        QCOMPARE(loaded.activeUser().name, QString("Default"));
+    }
+
+    void backendIsolatesProgressPerUser() {
+        QTemporaryDir dir;
+        const QString bsb = writeSampleBsb(dir.path());
+        const QString state = dir.filePath("profiles.json");
+
+        Backend backend(bsb, state);
+        QCOMPARE(backend.activeUserName(), QString("Default"));
+        QVERIFY(backend.addUser("Noah", 12));
+        QCOMPARE(backend.activeUserName(), QString("Noah"));
+        QCOMPARE(backend.dailyGoal(), 12);
+
+        // Noah completes Genesis 1:1 and moves to Genesis 1:3.
+        backend.typeText("In the light.");
+        QVERIFY(backend.completed());
+        QCOMPARE(backend.todayVerses(), 1);
+        QCOMPARE(backend.versesCompleted(), 1);
+        QCOMPARE(backend.wpmSeries().size(), 1);
+        backend.nextVerse();
+        QCOMPARE(backend.verseReference(), QString("Genesis 1:3"));
+
+        // Add Emma: she starts fresh at Genesis 1:1 with zero verses completed.
+        QVERIFY(backend.addUser("Emma", 20));
+        QCOMPARE(backend.activeUserName(), QString("Emma"));
+        QCOMPARE(backend.verseReference(), QString("Genesis 1:1"));
+        QCOMPARE(backend.versesCompleted(), 0);
+        QCOMPARE(backend.todayVerses(), 0);
+        QCOMPARE(backend.dailyGoal(), 20);
+
+        // Switching back to Noah restores his exact verse and stats.
+        backend.selectUser(1);
+        QCOMPARE(backend.activeUserName(), QString("Noah"));
+        QCOMPARE(backend.verseReference(), QString("Genesis 1:3"));
+        QCOMPARE(backend.versesCompleted(), 1);
+        QCOMPARE(backend.todayVerses(), 1);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -539,6 +620,20 @@ private slots:
         QTRY_VERIFY(bookDialog->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!bookDialog->property("visible").toBool());
+
+        // Ctrl+U opens the passwordless user switcher; adding a user switches immediately.
+        auto *userDialog = window->findChild<QObject *>("userDialog");
+        QVERIFY(userDialog);
+        QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+        QTRY_VERIFY(userDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!userDialog->property("visible").toBool());
+
+        // Ctrl+G switches to the progress dashboard and Escape returns to typing.
+        QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+        QCOMPARE(window->property("viewMode").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(window->property("viewMode").toInt(), 0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

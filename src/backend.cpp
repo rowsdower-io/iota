@@ -1,27 +1,25 @@
 #include "backend.h"
 
+#include <QDate>
+#include <QDateTime>
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QRandomGenerator>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QVariantMap>
 #include <cmath>
 
 namespace {
 
-QString defaultStatePath() {
+QString defaultStateDirectory() {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
-    return (base.isEmpty() ? QDir::homePath() + "/.local/state" : base) + "/iota/progress.json";
+    return (base.isEmpty() ? QDir::homePath() + "/.local/state" : base) + "/iota";
 }
 
 } // namespace
 
 Backend::Backend(const QString &biblePath, const QString &statePath, QObject *parent)
-    : QObject(parent), m_statePath(statePath.isEmpty() ? defaultStatePath() : statePath) {
+    : QObject(parent),
+      m_statePath(statePath.isEmpty() ? defaultStateDirectory() + "/profiles.json" : statePath) {
     const QString source = biblePath.isEmpty() ? QStringLiteral(":/bsb.txt") : biblePath;
     if (!m_bible.load(source, &m_errorMessage)) {
         updateTargetGuide();
@@ -36,8 +34,23 @@ Backend::Backend(const QString &biblePath, const QString &statePath, QObject *pa
         m_booksModel.push_back(entry);
     }
 
-    loadProgress();
+    const QString legacyPath = statePath.isEmpty() ? defaultStateDirectory() + "/progress.json" : QString();
+    m_profiles.load(m_statePath, legacyPath);
+    applyActiveProfile();
+}
+
+void Backend::applyActiveProfile() {
+    const auto &user = m_profiles.activeUser();
+    m_practiceMode = qBound(0, user.practiceMode, 5);
+    const auto &indices = m_bible.modeIndices(m_practiceMode);
+    m_modePosition = indices.isEmpty() ? 0 : qBound(0, user.modePosition, static_cast<int>(indices.size()) - 1);
     resetTypingState();
+}
+
+void Backend::syncActiveProfilePosition() {
+    auto &user = m_profiles.activeUser();
+    user.practiceMode = m_practiceMode;
+    user.modePosition = m_modePosition;
 }
 
 int Backend::currentGlobalVerseIndex() const {
@@ -72,6 +85,27 @@ int Backend::accuracy() const {
     if (m_totalKeystrokes <= 0)
         return 100;
     return qBound(0, static_cast<int>(std::lround(100.0 * m_correctKeystrokes / m_totalKeystrokes)), 100);
+}
+
+QVariantList Backend::users() const {
+    QVariantList list;
+    const auto &all = m_profiles.users();
+    list.reserve(all.size());
+    for (int i = 0; i < all.size(); ++i) {
+        const auto &u = all[i];
+        QVariantMap row;
+        row.insert("id", u.id);
+        row.insert("name", u.name);
+        row.insert("todayVerses", m_profiles.todayVerses(i));
+        row.insert("dailyGoal", u.dailyGoal);
+        row.insert("versesCompleted", u.versesCompleted);
+        row.insert("bestWpm", u.bestWpm);
+        row.insert("averageWpm", m_profiles.averageWpm(i));
+        row.insert("averageAccuracy", m_profiles.averageAccuracy(i));
+        row.insert("active", i == m_profiles.activeIndex());
+        list.push_back(row);
+    }
+    return list;
 }
 
 void Backend::typeText(const QString &text) {
@@ -122,11 +156,21 @@ void Backend::typeText(const QString &text) {
         if (!m_hasError && m_typedText.size() == target.size()) {
             m_completed = true;
             updateWpm();
-            ++m_versesCompleted;
-            if (m_wpm > m_bestWpm)
-                m_bestWpm = m_wpm;
-            saveProgress();
+
+            ProfileStore::SessionRecord rec;
+            const QDateTime now = QDateTime::currentDateTime();
+            rec.date = now.date().toString(Qt::ISODate);
+            rec.timestamp = now.toString(Qt::ISODate);
+            rec.reference = verseReference();
+            rec.wpm = m_wpm;
+            rec.accuracy = accuracy();
+            rec.errors = m_errorCount;
+            rec.chars = target.size();
+            m_profiles.recordSession(m_profiles.activeIndex(), rec);
+
+            saveProfiles();
             emit statsChanged();
+            emit usersChanged();
         }
     }
 
@@ -162,8 +206,9 @@ void Backend::nextVerse() {
     if (indices.isEmpty())
         return;
     m_modePosition = (m_modePosition + 1) % indices.size();
+    syncActiveProfilePosition();
     resetTypingState();
-    saveProgress();
+    saveProfiles();
     emit stateChanged();
     emit typingChanged();
 }
@@ -173,8 +218,9 @@ void Backend::previousVerse() {
     if (indices.isEmpty())
         return;
     m_modePosition = (m_modePosition - 1 + indices.size()) % indices.size();
+    syncActiveProfilePosition();
     resetTypingState();
-    saveProgress();
+    saveProfiles();
     emit stateChanged();
     emit typingChanged();
 }
@@ -187,8 +233,9 @@ void Backend::randomVerse() {
     while (next == m_modePosition)
         next = static_cast<int>(QRandomGenerator::global()->bounded(static_cast<quint32>(indices.size())));
     m_modePosition = next;
+    syncActiveProfilePosition();
     resetTypingState();
-    saveProgress();
+    saveProfiles();
     emit stateChanged();
     emit typingChanged();
 }
@@ -201,8 +248,9 @@ void Backend::setPracticeMode(int mode) {
         return;
     m_practiceMode = clamped;
     m_modePosition = 0;
+    syncActiveProfilePosition();
     resetTypingState();
-    saveProgress();
+    saveProfiles();
     emit stateChanged();
     emit typingChanged();
 }
@@ -215,10 +263,66 @@ void Backend::selectPassage(int bookIndex, int chapter) {
         return;
     m_practiceMode = Bible::Scripture;
     m_modePosition = globalIndex;
+    syncActiveProfilePosition();
     resetTypingState();
-    saveProgress();
+    saveProfiles();
     emit stateChanged();
     emit typingChanged();
+}
+
+void Backend::selectUser(int index) {
+    if (!m_profiles.selectUser(index))
+        return;
+    applyActiveProfile();
+    saveProfiles();
+    emit usersChanged();
+    emit statsChanged();
+    emit stateChanged();
+    emit typingChanged();
+}
+
+bool Backend::addUser(const QString &name, int dailyGoal) {
+    if (m_profiles.addUser(name, dailyGoal) < 0)
+        return false;
+    applyActiveProfile();
+    saveProfiles();
+    emit usersChanged();
+    emit statsChanged();
+    emit stateChanged();
+    emit typingChanged();
+    return true;
+}
+
+bool Backend::renameUser(int index, const QString &name) {
+    if (!m_profiles.renameUser(index, name))
+        return false;
+    saveProfiles();
+    emit usersChanged();
+    return true;
+}
+
+bool Backend::deleteUser(int index) {
+    if (!m_profiles.deleteUser(index))
+        return false;
+    applyActiveProfile();
+    saveProfiles();
+    emit usersChanged();
+    emit statsChanged();
+    emit stateChanged();
+    emit typingChanged();
+    return true;
+}
+
+void Backend::setDailyGoal(int goal) {
+    setUserDailyGoal(m_profiles.activeIndex(), goal);
+}
+
+void Backend::setUserDailyGoal(int index, int goal) {
+    if (!m_profiles.setDailyGoal(index, goal))
+        return;
+    saveProfiles();
+    emit usersChanged();
+    emit statsChanged();
 }
 
 void Backend::resetTypingState() {
@@ -282,35 +386,6 @@ void Backend::updateWpm() {
     m_wpm = qBound(0, static_cast<int>(std::lround(words / elapsedMinutes)), 300);
 }
 
-void Backend::loadProgress() {
-    QFile file(m_statePath);
-    if (!file.open(QIODevice::ReadOnly))
-        return;
-    const QJsonObject obj = QJsonDocument::fromJson(file.readAll()).object();
-    m_practiceMode = qBound(0, obj.value("mode").toInt(0), 5);
-    const auto &indices = m_bible.modeIndices(m_practiceMode);
-    if (!indices.isEmpty())
-        m_modePosition = qBound(0, obj.value("position").toInt(0), static_cast<int>(indices.size()) - 1);
-    m_versesCompleted = std::max(0, obj.value("versesCompleted").toInt(0));
-    m_bestWpm = std::max(0, obj.value("bestWpm").toInt(0));
-}
-
-void Backend::saveProgress() const {
-    if (m_statePath.isEmpty())
-        return;
-    const QFileInfo info(m_statePath);
-    QDir().mkpath(info.absolutePath());
-
-    QJsonObject obj;
-    obj.insert("mode", m_practiceMode);
-    obj.insert("position", m_modePosition);
-    obj.insert("versesCompleted", m_versesCompleted);
-    obj.insert("bestWpm", m_bestWpm);
-
-    QSaveFile file(m_statePath);
-    file.setDirectWriteFallback(false);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
-        file.commit();
-    }
+void Backend::saveProfiles() const {
+    m_profiles.save(m_statePath);
 }

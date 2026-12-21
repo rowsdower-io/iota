@@ -3,14 +3,14 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
-#include <QStringList>
 #include <QVariantList>
 
 #include "bible.h"
+#include "profiles.h"
 #include "qwerty.h"
 
 // Owns typing session state, Berean Standard Bible navigation, WPM/accuracy
-// calculation, live QWERTY finger guidance, and atomic progress persistence.
+// calculation, live QWERTY finger guidance, and multi-user progress tracking.
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool loaded READ loaded NOTIFY stateChanged)
@@ -43,6 +43,20 @@ class Backend : public QObject {
     Q_PROPERTY(int currentChapter READ currentChapter NOTIFY stateChanged)
     Q_PROPERTY(QVariantList books READ books NOTIFY stateChanged)
 
+    // Multi-user profiles and progress analytics.
+    Q_PROPERTY(QString activeUserName READ activeUserName NOTIFY usersChanged)
+    Q_PROPERTY(int activeUserIndex READ activeUserIndex NOTIFY usersChanged)
+    Q_PROPERTY(QVariantList users READ users NOTIFY usersChanged)
+    Q_PROPERTY(int todayVerses READ todayVerses NOTIFY statsChanged)
+    Q_PROPERTY(int dailyGoal READ dailyGoal NOTIFY statsChanged)
+    Q_PROPERTY(int averageWpm READ averageWpm NOTIFY statsChanged)
+    Q_PROPERTY(int averageAccuracy READ averageAccuracy NOTIFY statsChanged)
+    Q_PROPERTY(int streakDays READ streakDays NOTIFY statsChanged)
+    Q_PROPERTY(QVariantList wpmSeries READ wpmSeries NOTIFY statsChanged)
+    Q_PROPERTY(QVariantList accuracySeries READ accuracySeries NOTIFY statsChanged)
+    Q_PROPERTY(QVariantList dailySeries READ dailySeries NOTIFY statsChanged)
+    Q_PROPERTY(QVariantList recentSessions READ recentSessions NOTIFY statsChanged)
+
 public:
     explicit Backend(const QString &biblePath = {}, const QString &statePath = {}, QObject *parent = nullptr);
 
@@ -69,14 +83,27 @@ public:
     int wpm() const { return m_wpm; }
     int accuracy() const;
     int errorCount() const { return m_errorCount; }
-    int versesCompleted() const { return m_versesCompleted; }
-    int bestWpm() const { return m_bestWpm; }
+    int versesCompleted() const { return m_profiles.activeUser().versesCompleted; }
+    int bestWpm() const { return m_profiles.activeUser().bestWpm; }
     int practiceMode() const { return m_practiceMode; }
     int currentVersePosition() const { return m_modePosition + 1; }
     int totalVersesInMode() const { return m_bible.modeIndices(m_practiceMode).size(); }
     int currentBookIndex() const;
     int currentChapter() const;
     QVariantList books() const { return m_booksModel; }
+
+    QString activeUserName() const { return m_profiles.activeUser().name; }
+    int activeUserIndex() const { return m_profiles.activeIndex(); }
+    QVariantList users() const;
+    int todayVerses() const { return m_profiles.todayVerses(m_profiles.activeIndex()); }
+    int dailyGoal() const { return m_profiles.activeUser().dailyGoal; }
+    int averageWpm() const { return m_profiles.averageWpm(m_profiles.activeIndex()); }
+    int averageAccuracy() const { return m_profiles.averageAccuracy(m_profiles.activeIndex()); }
+    int streakDays() const { return m_profiles.streakDays(m_profiles.activeIndex()); }
+    QVariantList wpmSeries() const { return m_profiles.wpmSeries(m_profiles.activeIndex()); }
+    QVariantList accuracySeries() const { return m_profiles.accuracySeries(m_profiles.activeIndex()); }
+    QVariantList dailySeries() const { return m_profiles.dailySeries(m_profiles.activeIndex()); }
+    QVariantList recentSessions() const { return m_profiles.recentSessions(m_profiles.activeIndex()); }
 
     Q_INVOKABLE void typeText(const QString &text);
     Q_INVOKABLE void backspace();
@@ -87,21 +114,31 @@ public:
     Q_INVOKABLE void setPracticeMode(int mode);
     Q_INVOKABLE void selectPassage(int bookIndex, int chapter);
 
+    Q_INVOKABLE void selectUser(int index);
+    Q_INVOKABLE bool addUser(const QString &name, int dailyGoal = 10);
+    Q_INVOKABLE bool renameUser(int index, const QString &name);
+    Q_INVOKABLE bool deleteUser(int index);
+    Q_INVOKABLE void setDailyGoal(int goal);
+    Q_INVOKABLE void setUserDailyGoal(int index, int goal);
+
 signals:
     void stateChanged();
     void typingChanged();
     void statsChanged();
+    void usersChanged();
 
 private:
     int currentGlobalVerseIndex() const;
+    void applyActiveProfile();
+    void syncActiveProfilePosition();
     void resetTypingState();
     void updateErrorState();
     void updateTargetGuide();
     void updateWpm();
-    void loadProgress();
-    void saveProgress() const;
+    void saveProfiles() const;
 
     Bible m_bible;
+    ProfileStore m_profiles;
     QString m_statePath;
     QString m_errorMessage;
     QVariantList m_booksModel;
@@ -124,7 +161,4 @@ private:
     int m_correctKeystrokes = 0;
     int m_errorCount = 0;
     int m_wpm = 0;
-
-    int m_versesCompleted = 0;
-    int m_bestWpm = 0;
 };
