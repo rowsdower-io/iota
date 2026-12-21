@@ -93,28 +93,40 @@ void Backend::typeText(const QString &text) {
             m_timerRunning = true;
         }
 
-        const QChar expected = target.at(m_typedText.size());
         const Qwerty::KeyGuide pressed = Qwerty::guideForChar(ch);
         m_lastKeyId = pressed.keyId;
-        ++m_totalKeystrokes;
         ++m_keyEventCounter;
 
+        // Already at the end of the verse with uncorrected mistakes: require
+        // Backspace rather than overflowing past the verse text.
+        if (m_typedText.size() >= target.size()) {
+            m_lastKeyCorrect = false;
+            ++m_totalKeystrokes;
+            ++m_errorCount;
+            continue;
+        }
+
+        const QChar expected = target.at(m_typedText.size());
+        ++m_totalKeystrokes;
+        m_typedText.append(ch);
+
         if (ch == expected) {
-            m_typedText.append(ch);
             ++m_correctKeystrokes;
             m_lastKeyCorrect = true;
-            if (m_typedText.size() == target.size()) {
-                m_completed = true;
-                updateWpm();
-                ++m_versesCompleted;
-                if (m_wpm > m_bestWpm)
-                    m_bestWpm = m_wpm;
-                saveProgress();
-                emit statsChanged();
-            }
         } else {
             m_lastKeyCorrect = false;
             ++m_errorCount;
+        }
+
+        updateErrorState();
+        if (!m_hasError && m_typedText.size() == target.size()) {
+            m_completed = true;
+            updateWpm();
+            ++m_versesCompleted;
+            if (m_wpm > m_bestWpm)
+                m_bestWpm = m_wpm;
+            saveProgress();
+            emit statsChanged();
         }
     }
 
@@ -132,6 +144,8 @@ void Backend::backspace() {
     m_lastKeyId = QStringLiteral("backspace");
     m_lastKeyCorrect = true;
     ++m_keyEventCounter;
+    updateErrorState();
+    updateWpm();
     updateTargetGuide();
     emit typingChanged();
 }
@@ -210,6 +224,7 @@ void Backend::selectPassage(int bookIndex, int chapter) {
 void Backend::resetTypingState() {
     m_typedText.clear();
     m_completed = false;
+    m_hasError = false;
     m_lastKeyCorrect = true;
     m_lastKeyId.clear();
     m_timerRunning = false;
@@ -218,6 +233,17 @@ void Backend::resetTypingState() {
     m_errorCount = 0;
     m_wpm = 0;
     updateTargetGuide();
+}
+
+void Backend::updateErrorState() {
+    const QString target = verseText();
+    m_hasError = false;
+    for (int i = 0; i < m_typedText.size() && i < target.size(); ++i) {
+        if (m_typedText.at(i) != target.at(i)) {
+            m_hasError = true;
+            return;
+        }
+    }
 }
 
 void Backend::updateTargetGuide() {
@@ -230,6 +256,12 @@ void Backend::updateTargetGuide() {
         m_targetGuide = Qwerty::guideForChar(QChar('\n'));
         return;
     }
+    // Any mistyped character must be backspaced before the verse can finish,
+    // so guide the right pinky to Backspace until the typed prefix is clean.
+    if (m_hasError) {
+        m_targetGuide = Qwerty::guideForChar(QChar('\b'));
+        return;
+    }
     m_targetGuide = Qwerty::guideForChar(target.at(m_typedText.size()));
 }
 
@@ -238,9 +270,15 @@ void Backend::updateWpm() {
         m_wpm = 0;
         return;
     }
+    const QString target = verseText();
+    int correctChars = 0;
+    for (int i = 0; i < m_typedText.size() && i < target.size(); ++i) {
+        if (m_typedText.at(i) == target.at(i))
+            ++correctChars;
+    }
     // Floor elapsed time at 0.5 seconds so the first keystroke doesn't spike WPM.
     const double elapsedMinutes = std::max(m_timer.elapsed() / 60000.0, 0.5 / 60.0);
-    const double words = m_typedText.size() / 5.0;
+    const double words = correctChars / 5.0;
     m_wpm = qBound(0, static_cast<int>(std::lround(words / elapsedMinutes)), 300);
 }
 

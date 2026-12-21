@@ -112,6 +112,13 @@ Qwerty::KeyGuide Qwerty::guideForChar(QChar ch) {
         guide.homeKeyId = ";";
         return guide;
     }
+    if (ch == '\b') {
+        guide.keyId = "backspace";
+        guide.displayChar = "Backspace";
+        guide.finger = RightPinky;
+        guide.homeKeyId = ";";
+        return guide;
+    }
 
     const ushort u = ch.unicode();
     if (u >= 128)

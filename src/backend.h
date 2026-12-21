@@ -20,6 +20,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString typedText READ typedText NOTIFY typingChanged)
     Q_PROPERTY(int cursorIndex READ cursorIndex NOTIFY typingChanged)
     Q_PROPERTY(bool completed READ completed NOTIFY typingChanged)
+    Q_PROPERTY(bool hasError READ hasError NOTIFY typingChanged)
     Q_PROPERTY(bool lastKeyCorrect READ lastKeyCorrect NOTIFY typingChanged)
     Q_PROPERTY(QString lastKeyId READ lastKeyId NOTIFY typingChanged)
     Q_PROPERTY(int keyEventCounter READ keyEventCounter NOTIFY typingChanged)
@@ -52,6 +53,7 @@ public:
     QString typedText() const { return m_typedText; }
     int cursorIndex() const { return m_typedText.size(); }
     bool completed() const { return m_completed; }
+    bool hasError() const { return m_hasError; }
     bool lastKeyCorrect() const { return m_lastKeyCorrect; }
     QString lastKeyId() const { return m_lastKeyId; }
     int keyEventCounter() const { return m_keyEventCounter; }
@@ -93,6 +95,7 @@ signals:
 private:
     int currentGlobalVerseIndex() const;
     void resetTypingState();
+    void updateErrorState();
     void updateTargetGuide();
     void updateWpm();
     void loadProgress();
@@ -108,6 +111,7 @@ private:
 
     QString m_typedText;
     bool m_completed = false;
+    bool m_hasError = false;
     bool m_lastKeyCorrect = true;
     QString m_lastKeyId;
     int m_keyEventCounter = 0;

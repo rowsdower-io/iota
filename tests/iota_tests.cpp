@@ -227,24 +227,40 @@ private slots:
         QCOMPARE(backend.targetNeedsShift(), true);
         QCOMPARE(backend.targetShiftKeyId(), QString("shift_l"));
 
-        // Wrong key keeps the cursor on the target letter so the finger guide stays in sync.
+        // Wrong keys still advance the cursor like normal typing and must be
+        // backspaced to fix before the verse can complete.
         backend.typeText("x");
-        QCOMPARE(backend.cursorIndex(), 0);
+        QCOMPARE(backend.cursorIndex(), 1);
+        QCOMPARE(backend.typedText(), QString("x"));
+        QCOMPARE(backend.hasError(), true);
         QCOMPARE(backend.lastKeyCorrect(), false);
         QCOMPARE(backend.lastKeyId(), QString("x"));
+        QCOMPARE(backend.targetKeyId(), QString("backspace"));
+        QCOMPARE(backend.targetFinger(), int(Qwerty::RightPinky));
         QCOMPARE(backend.errorCount(), 1);
         QCOMPARE(backend.accuracy(), 0);
 
-        // Correct keys advance through the verse.
-        backend.typeText("In ");
-        QCOMPARE(backend.cursorIndex(), 3);
-        QCOMPARE(backend.lastKeyCorrect(), true);
-        QCOMPARE(backend.accuracy(), 75);
+        // Typing past a mistake keeps advancing, but Backspace clears it.
+        backend.typeText("n");
+        QCOMPARE(backend.cursorIndex(), 2);
+        QCOMPARE(backend.hasError(), true);
+        backend.backspace();
+        backend.backspace();
+        QCOMPARE(backend.cursorIndex(), 0);
+        QCOMPARE(backend.hasError(), false);
+        QCOMPARE(backend.targetKeyId(), QString("i"));
+
+        // Completing all positions with an error still blocks completion until backspaced.
+        backend.typeText("In the light!");
+        QCOMPARE(backend.cursorIndex(), 13);
+        QVERIFY(backend.hasError());
+        QVERIFY(!backend.completed());
+        QCOMPARE(backend.targetKeyId(), QString("backspace"));
 
         backend.backspace();
-        QCOMPARE(backend.cursorIndex(), 2);
-
-        backend.typeText(" the light.");
+        QVERIFY(!backend.hasError());
+        QCOMPARE(backend.targetKeyId(), QString("."));
+        backend.typeText(".");
         QVERIFY(backend.completed());
         QCOMPARE(backend.versesCompleted(), 1);
         QCOMPARE(backend.targetKeyId(), QString("enter"));
@@ -484,8 +500,17 @@ private slots:
         QVERIFY(fingerHint);
         QCOMPARE(fingerHint->property("text").toString(), QString("Right middle"));
 
-        // Type the entire sample verse "In the light." directly into the window.
-        for (const QChar ch : QStringLiteral("In the light."))
+        // Type a typo, verify Backspace guidance, backspace it, then finish the verse.
+        QTest::keyClick(window, 'I');
+        QTest::keyClick(window, 'x');
+        QCOMPARE(backend.cursorIndex(), 2);
+        QVERIFY(backend.hasError());
+        QCOMPARE(fingerHint->property("text").toString(), QString("Right pinky"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QVERIFY(!backend.hasError());
+        QCOMPARE(backend.cursorIndex(), 1);
+
+        for (const QChar ch : QStringLiteral("n the light."))
             QTest::keyClick(window, ch.toLatin1());
         QVERIFY(backend.completed());
         QCOMPARE(backend.versesCompleted(), 1);

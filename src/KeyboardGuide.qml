@@ -75,6 +75,8 @@ Item {
             return qsTr("Space")
         if (ch === "Enter")
             return qsTr("Enter")
+        if (ch === "Backspace")
+            return qsTr("Backspace")
         return ch
     }
 

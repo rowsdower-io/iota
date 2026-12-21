@@ -40,32 +40,58 @@ ApplicationWindow {
             .replace(/>/g, "&gt;")
     }
 
-    // Renders the current verse with typed characters in foreground, the
-    // active target character highlighted in accent (or red on a mistype), and
-    // remaining characters in muted color.
+    // Renders the current verse with correctly typed characters in foreground,
+    // mistyped characters highlighted in red (requiring Backspace to fix), the
+    // active target character highlighted in accent, and remaining characters
+    // in muted color.
     function formattedVerse() {
-        var verse = backend.verseText
+        const verse = backend.verseText
         if (!verse)
             return ""
-        var pos = backend.cursorIndex
-        var fg = theme.foreground.toString()
-        var muted = (theme.colors.muted || theme.foreground).toString()
-        var accent = theme.accent.toString()
-        var accentFg = theme.accentForeground.toString()
-        var err = (theme.colors.red || "#f7768e").toString()
-        var typed = escapeHtml(verse.slice(0, pos))
+        const typed = backend.typedText
+        const pos = typed.length
+        const fg = theme.foreground.toString()
+        const muted = (theme.colors.muted || theme.foreground).toString()
+        const accent = theme.accent.toString()
+        const accentFg = theme.accentForeground.toString()
+        const err = (theme.colors.red || "#f7768e").toString()
+        const errBg = Qt.alpha(theme.colors.red || "#f7768e", theme.light ? 0.22 : 0.28).toString()
 
-        if (backend.completed || pos >= verse.length) {
-            return "<span style=\"color:" + fg + ";\">" + typed + "</span>"
+        let html = ""
+        let i = 0
+        while (i < pos && i < verse.length) {
+            const ok = typed.charAt(i) === verse.charAt(i)
+            let chunk = ""
+            while (i < pos && i < verse.length && (typed.charAt(i) === verse.charAt(i)) === ok) {
+                const expectedChar = verse.charAt(i)
+                const typedChar = typed.charAt(i)
+                if (!ok && expectedChar === " ") {
+                    chunk += escapeHtml(typedChar)
+                } else if (!ok && typedChar === " ") {
+                    chunk += escapeHtml(expectedChar)
+                } else {
+                    chunk += escapeHtml(expectedChar)
+                }
+                ++i
+            }
+            if (ok) {
+                html += "<span style=\"color:" + fg + ";\">" + chunk + "</span>"
+            } else {
+                html += "<span style=\"color:" + err + "; background-color:" + errBg + "; text-decoration:underline;\">" + chunk + "</span>"
+            }
         }
 
-        var currentChar = verse.charAt(pos)
-        var currentShown = currentChar === " " ? "&nbsp;" : escapeHtml(currentChar)
-        var cursorBg = errorFlash.active ? err : accent
-        var cursorFg = errorFlash.active ? "#ffffff" : accentFg
-        var rest = escapeHtml(verse.slice(pos + 1))
+        if (backend.completed || pos >= verse.length) {
+            return html
+        }
 
-        return "<span style=\"color:" + fg + ";\">" + typed + "</span>"
+        const currentChar = verse.charAt(pos)
+        const currentShown = currentChar === " " ? "&nbsp;" : escapeHtml(currentChar)
+        const cursorBg = (errorFlash.active || backend.hasError) ? err : accent
+        const cursorFg = (errorFlash.active || backend.hasError) ? "#ffffff" : accentFg
+        const rest = escapeHtml(verse.slice(pos + 1))
+
+        return html
             + "<span style=\"background-color:" + cursorBg + "; color:" + cursorFg + ";\">" + currentShown + "</span>"
             + "<span style=\"color:" + muted + ";\">" + rest + "</span>"
     }
@@ -254,10 +280,10 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 radius: theme.radius
                 color: Qt.alpha(theme.colors.selection || theme.foreground, theme.light ? 0.10 : 0.16)
-                border.color: errorFlash.active
+                border.color: (errorFlash.active || backend.hasError)
                               ? (theme.colors.red || "#f7768e")
                               : Qt.alpha(theme.colors.selection || theme.foreground, 0.45)
-                border.width: errorFlash.active ? 2 : 1
+                border.width: (errorFlash.active || backend.hasError) ? 2 : 1
 
                 Behavior on border.color { ColorAnimation { duration: 120 } }
 
@@ -354,7 +380,9 @@ ApplicationWindow {
                                 width: backend.verseText.length > 0
                                        ? parent.width * (backend.cursorIndex / backend.verseText.length)
                                        : 0
-                                color: backend.completed ? (theme.colors.green || theme.accent) : theme.accent
+                                color: backend.completed
+                                       ? (theme.colors.green || theme.accent)
+                                       : (backend.hasError ? (theme.colors.red || theme.accent) : theme.accent)
                                 Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
                             }
                         }
@@ -362,11 +390,14 @@ ApplicationWindow {
                         Label {
                             objectName: "statusHint"
                             visible: !backend.completed
-                            text: backend.cursorIndex === 0
-                                  ? qsTr("Start typing to begin")
-                                  : qsTr("Tab to restart")
+                            text: backend.hasError
+                                  ? qsTr("Backspace to fix mistakes")
+                                  : (backend.cursorIndex === 0
+                                     ? qsTr("Start typing to begin")
+                                     : qsTr("Tab to restart"))
                             font.pixelSize: 12
-                            color: theme.colors.muted || theme.foreground
+                            font.bold: backend.hasError
+                            color: backend.hasError ? (theme.colors.red || theme.foreground) : (theme.colors.muted || theme.foreground)
                         }
 
                         Button {
