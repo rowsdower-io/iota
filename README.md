@@ -1,12 +1,13 @@
 # Iota
 
-![Iota](docs/screenshot.png)
+![Iota](docs/screenshots/iota-omarchy.png)
 
 Practice QWERTY touch typing with verses from the public-domain [Berean Standard Bible](https://bereanbible.com/bsb.txt), guided by an animated keyboard and two-hand finger placement diagram.
 
 ## What it does
 
-- Bundles all 66 books (31,086 non-empty verses) of the Berean Standard Bible with normalized QWERTY punctuation for instant offline practice.
+- Bundles all 66 books (31,086 non-empty verses) of the Berean Standard Bible with normalized QWERTY punctuation for instant offline practice, starting on **John 1:1** by default.
+- Highlights mistyped characters in red and requires `Backspace` to fix them before completing a verse, just like normal typing.
 - Animates finger placement at the bottom: color-coded finger zones, home-row resting indicators (`A S D F` / `J K L ;`), animated reach trails from home row to the next key, opposite-hand Shift hints, key press/error feedback, and a two-hand diagram lifting the active finger(s).
 - Supports multiple passwordless user profiles (for families and classrooms), each with their own place in scripture, practice mode, daily verse goal, and progress history.
 - Includes a Progress Dashboard (`Ctrl+G`) graphing WPM over time, accuracy over time, daily verses typed (last 14 days with a goal line), day streaks, and recent completed verses.
